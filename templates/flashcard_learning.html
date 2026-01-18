@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }}</title>
+    <!-- Markdown parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- MathJax for LaTeX rendering -->
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']]
+            }
+        };
+    </script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .card {
+            background: #fafafa;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 20px 0;
+            min-height: 200px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .card:hover {
+            border-color: #007bff;
+        }
+        .question {
+            color: #333;
+            font-weight: 500;
+        }
+        .answer {
+            color: #007bff;
+            font-weight: 600;
+        }
+        .tags {
+            margin-bottom: 15px;
+        }
+        .tag {
+            background: #e9ecef;
+            color: #495057;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-right: 5px;
+            display: inline-block;
+        }
+        .controls {
+            text-align: center;
+            margin: 20px 0;
+        }
+        .btn {
+            padding: 12px 24px;
+            margin: 0 10px;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #0056b3;
+        }
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        .btn-success:hover {
+            background: #1e7e34;
+        }
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        .btn-danger:hover {
+            background: #c82333;
+        }
+        .progress {
+            background: #e9ecef;
+            border-radius: 10px;
+            height: 20px;
+            margin: 20px 0;
+            overflow: hidden;
+        }
+        .progress-bar {
+            background: #007bff;
+            height: 100%;
+            transition: width 0.3s ease;
+        }
+        .stats {
+            text-align: center;
+            margin: 20px 0;
+            color: #666;
+        }
+        .hidden {
+            display: none;
+        }
+        .completed {
+            text-align: center;
+            padding: 40px;
+        }
+        .completed h2 {
+            color: #28a745;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>{{ title }}</h1>
+
+        <div class="stats">
+            <span id="current-card">1</span> / <span id="total-cards">0</span> cards
+            <span style="margin-left: 20px;">Remaining: <span id="remaining-cards">0</span></span>
+        </div>
+
+        <div class="progress">
+            <div class="progress-bar" id="progress-bar"></div>
+        </div>
+
+        <div id="flashcard-container">
+            <div class="tags" id="card-tags"></div>
+            <div class="card" id="flashcard" onclick="showAnswer()">
+                <div id="card-content"></div>
+            </div>
+
+            <div class="controls">
+                <button class="btn btn-primary" id="show-answer" onclick="showAnswer()">Show Answer</button>
+                <div id="answer-controls" class="hidden">
+                    <button class="btn btn-success" onclick="markCorrect()">✓ Correct</button>
+                    <button class="btn btn-danger" onclick="markIncorrect()">✗ Incorrect</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="completed-screen" class="completed hidden">
+            <h2>🎉 Congratulations!</h2>
+            <p>You've completed all flashcards!</p>
+            <button class="btn btn-primary" onclick="restartSession()">Start Over</button>
+        </div>
+    </div>
+
+    <script>
+        // Template variable - replace this with actual data
+        const flashcards = {{ flashcards | safe_json | safe }};
+
+        let currentIndex = 0;
+        let showingAnswer = false;
+        let correctCards = [];
+        let incorrectCards = [];
+        let remainingCards = [...flashcards];
+        let cardsCompleted = 0;
+        let totalCardsProcessed = 0;
+
+        function updateStats() {
+            document.getElementById('current-card').textContent = cardsCompleted + 1;
+            document.getElementById('total-cards').textContent = flashcards.length;
+            document.getElementById('remaining-cards').textContent = remainingCards.length;
+
+            const progress = (cardsCompleted / flashcards.length) * 100;
+            document.getElementById('progress-bar').style.width = progress + '%';
+        }
+
+        function renderMarkdown(text) {
+            // Parse markdown and render LaTeX
+            const html = marked.parse(text);
+            return html;
+        }
+
+        function displayCard() {
+            if (remainingCards.length === 0) {
+                showCompletedScreen();
+                return;
+            }
+
+            const card = remainingCards[currentIndex];
+
+            // Display tags
+            const tagsContainer = document.getElementById('card-tags');
+            tagsContainer.innerHTML = '';
+            if (card.tags && card.tags.length > 0) {
+                card.tags.forEach(tag => {
+                    const tagSpan = document.createElement('span');
+                    tagSpan.className = 'tag';
+                    tagSpan.textContent = tag;
+                    tagsContainer.appendChild(tagSpan);
+                });
+            }
+
+            // Display question with markdown rendering
+            const questionHtml = renderMarkdown(card.question);
+            document.getElementById('card-content').innerHTML = `<div class="question">${questionHtml}</div>`;
+
+            // Reset controls
+            document.getElementById('show-answer').classList.remove('hidden');
+            document.getElementById('answer-controls').classList.add('hidden');
+            showingAnswer = false;
+
+            updateStats();
+
+            // Re-render MathJax for the new content
+            if (window.MathJax) {
+                MathJax.typesetPromise([document.getElementById('card-content')]);
+            }
+        }
+
+        function showAnswer() {
+            if (!showingAnswer) {
+                const card = remainingCards[currentIndex];
+                const questionHtml = renderMarkdown(card.question);
+                const answerHtml = renderMarkdown(card.answer);
+
+                document.getElementById('card-content').innerHTML = `
+                    <div class="question">${questionHtml}</div>
+                    <hr style="margin: 20px 0; border: 1px solid #ddd;">
+                    <div class="answer">${answerHtml}</div>
+                `;
+
+                document.getElementById('show-answer').classList.add('hidden');
+                document.getElementById('answer-controls').classList.remove('hidden');
+                showingAnswer = true;
+
+                // Re-render MathJax for the new content
+                if (window.MathJax) {
+                    MathJax.typesetPromise([document.getElementById('card-content')]);
+                }
+            }
+        }
+
+        function markCorrect() {
+            const card = remainingCards[currentIndex];
+            correctCards.push(card);
+            cardsCompleted++;
+            nextCard();
+        }
+
+        function markIncorrect() {
+            const card = remainingCards[currentIndex];
+            incorrectCards.push(card);
+            // Add to end of remaining cards for review
+            remainingCards.push(card);
+            nextCard();
+        }
+
+        function nextCard() {
+            remainingCards.splice(currentIndex, 1);
+            totalCardsProcessed++;
+
+            if (currentIndex >= remainingCards.length) {
+                currentIndex = 0;
+            }
+
+            displayCard();
+        }
+
+        function showCompletedScreen() {
+            document.getElementById('flashcard-container').classList.add('hidden');
+            document.getElementById('completed-screen').classList.remove('hidden');
+        }
+
+        function restartSession() {
+            currentIndex = 0;
+            showingAnswer = false;
+            correctCards = [];
+            incorrectCards = [];
+            remainingCards = [...flashcards];
+            cardsCompleted = 0;
+            totalCardsProcessed = 0;
+
+            document.getElementById('flashcard-container').classList.remove('hidden');
+            document.getElementById('completed-screen').classList.add('hidden');
+
+            displayCard();
+        }
+
+        // Initialize the app
+        if (flashcards && flashcards.length > 0) {
+            displayCard();
+        } else {
+            document.getElementById('card-content').innerHTML = '<div class="question">No flashcards available</div>';
+            document.getElementById('show-answer').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
